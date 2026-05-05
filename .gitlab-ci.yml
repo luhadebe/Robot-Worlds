@@ -1,0 +1,72 @@
+image: maven:3.9.9-eclipse-temurin-21
+
+services:
+  - docker:dind
+
+variables:
+  DOCKER_DRIVER: overlay2
+
+stages:
+  - build
+  - test-unittests
+  - test-acceptance-ref
+  - test-acceptance-own
+  - package
+  - docker
+
+# Reusable template for Maven setup
+.default-job-template: &install-maven
+  before_script:
+    - apt-get update && apt-get install -y make git
+    - git config --global user.name "Brn-ex-JHB2"
+    - git config --global user.email "JHB2@wtc"
+    - mvn -version
+  cache:
+    key: maven
+    paths:
+      - .m2/repository
+
+build-dev:
+  stage: build
+  <<: *install-maven
+  script:
+    - make build-dev
+
+test-unittests:
+  stage: test-unittests
+  <<: *install-maven
+  timeout: 30m
+  script:
+    - make test-unittest
+
+
+test-acceptance-ref:
+  stage: test-acceptance-ref
+  <<: *install-maven
+  timeout: 30m
+  script:
+    - make test-ref-server
+
+test-acceptance-own:
+  stage: test-acceptance-own
+  <<: *install-maven
+  timeout: 30m
+  script:
+  - make acceptance-tests
+  - make test-database
+
+package:
+  stage: package
+  <<: *install-maven
+  script:
+    - make package
+
+docker-build:
+  image: docker:latest
+  stage: docker
+  services:
+    - docker:dind
+  script:
+    - docker build -t robot-world:latest .
+  only:
+    - main
